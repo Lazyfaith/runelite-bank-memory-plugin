@@ -7,6 +7,11 @@ import com.google.gson.annotations.SerializedName;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.EnumMap;
+import java.util.stream.Collectors;
+import net.runelite.api.gameval.InventoryID;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.annotation.Nullable;
 import lombok.Value;
@@ -23,6 +28,37 @@ public class BankSave {
 
     private static final int NULL_ITEM_ID = -1;
 
+    public enum Source {
+        BANK("Bank", InventoryID.BANK), INVENTORY("Inventory", InventoryID.INV), EQUIPMENT("Equipped gear", InventoryID.WORN),
+        SEED_VAULT("Seed vault", InventoryID.SEED_VAULT), POTIONS("Potion storage"),
+        RUNE_POUCH("Rune pouch"), HERB_SACK("Herb sack"), GEM_BAG("Gem bag"),
+        SEED_BOX("Seed box", InventoryID.SEED_BOX), LOOTING_BAG("Looting bag", InventoryID.LOOTING_BAG),
+        HUNTSMANS_KIT("Huntsman's kit", InventoryID.HUNTSMANS_KIT), TACKLE_BOX("Tackle box", InventoryID.TACKLE_BOX),
+        BOLT_POUCH("Bolt pouch"), QUIVER("Dizana's quiver"), SCROLL_BOOK("Master scroll book"),
+        FISH_BARREL("Fish barrel"), LOG_BASKET("Log basket"), MEAT_POUCH("Hunter meat pouch"), FUR_POUCH("Hunter fur pouch"),
+        FORESTRY_KIT("Forestry kit", InventoryID.FORESTRY_KIT),
+        CARGO_1("Ship 1 cargo", InventoryID.SAILING_BOAT_1_CARGOHOLD),
+        CARGO_2("Ship 2 cargo", InventoryID.SAILING_BOAT_2_CARGOHOLD),
+        CARGO_3("Ship 3 cargo", InventoryID.SAILING_BOAT_3_CARGOHOLD),
+        CARGO_4("Ship 4 cargo", InventoryID.SAILING_BOAT_4_CARGOHOLD),
+        CARGO_5("Ship 5 cargo", InventoryID.SAILING_BOAT_5_CARGOHOLD);
+
+        public final String label;
+        public final int container;
+        Source(String label) { this(label, -1); }
+        Source(String label, int container) { this.label = label; this.container = container; }
+    }
+
+    Map<Integer, Map<Source, Long>> breakdown;
+    Map<Source, String> shipNames;
+
+    public String locationTooltip(int itemId) {
+        if (breakdown == null || !breakdown.containsKey(itemId)) return null;
+        return breakdown.get(itemId).entrySet().stream().map(e -> e.getValue() + " × " + (shipNames != null && shipNames.containsKey(e.getKey()) ? shipNames.get(e.getKey()) + " cargo" : e.getKey().label))
+                .collect(Collectors.joining("<br>", "<html>", "</html>"));
+    }
+
+    Source source;
     long id;
     BankWorldType worldType;
     String dateTimeString;
@@ -37,6 +73,19 @@ public class BankSave {
             @Nullable String saveName,
             String dateTimeString,
             ImmutableList<BankItem> itemData) {
+        this(worldType, accountIdentifier, saveName, dateTimeString, itemData, Source.BANK);
+    }
+
+    private BankSave(BankWorldType worldType, String accountIdentifier, String saveName,
+                     String dateTimeString, ImmutableList<BankItem> itemData, Source source) {
+        this(worldType, accountIdentifier, saveName, dateTimeString, itemData, source, null, null);
+    }
+
+    private BankSave(BankWorldType worldType, String accountIdentifier, String saveName, String dateTimeString,
+                     ImmutableList<BankItem> itemData, Source source, Map<Integer, Map<Source, Long>> breakdown, Map<Source, String> shipNames) {
+        this.shipNames = shipNames;
+        this.breakdown = breakdown;
+        this.source = source;
         id = ID_BASE + idIncrementer.incrementAndGet();
         this.worldType = worldType;
         this.accountIdentifier = accountIdentifier;
@@ -50,30 +99,54 @@ public class BankSave {
         return worldType == null ? BankWorldType.DEFAULT : worldType;
     }
 
-    public static BankSave fromCurrentBank(
-            BankWorldType worldType,
-            String accountIdentifier,
-            ItemContainer bank,
-            ItemManager itemManager) {
-        Objects.requireNonNull(accountIdentifier);
-        Objects.requireNonNull(bank);
-        net.runelite.api.Item[] contents = bank.getItems();
-        ImmutableList.Builder<BankItem> itemData = ImmutableList.builder();
+    public Source getSource() {
+        return source == null ? Source.BANK : source;
+    }
 
-        for (net.runelite.api.Item item : contents) {
-            int idInBank = item.getId();
-            int canonId = itemManager.canonicalize(idInBank);
-            if (idInBank != canonId) {
-                // It's just a placeholder
-                continue;
-            } else if (isItemToClean(idInBank)) {
+    public static ImmutableList<BankItem> containerItems(ItemContainer container, ItemManager itemManager) {
+        java.util.Map<Integer, Long> counts = new java.util.LinkedHashMap<>();
+        for (net.runelite.api.Item item : container.getItems()) {
+            if (isItemToClean(item.getId()) || item.getQuantity() <= 0 ||
+                    itemManager.getItemComposition(item.getId()).getPlaceholderTemplateId() != -1) {
                 continue;
             }
-
-            itemData.add(new BankItem(canonId, item.getQuantity()));
+            counts.merge(itemManager.canonicalize(item.getId()), (long) item.getQuantity(), Long::sum);
         }
-        String timeString = DATE_FORMATTER.format(ZonedDateTime.now());
-        return new BankSave(worldType, accountIdentifier, null, timeString, itemData.build());
+        ImmutableList.Builder<BankItem> items = ImmutableList.builder();
+        counts.forEach((id, qty) -> items.add(new BankItem(id, qty)));
+        return items.build();
+    }
+
+    public static BankSave observed(BankWorldType world, String account, Source source, ImmutableList<BankItem> items) {
+        return observed(world, account, source, items, null);
+    }
+
+    static BankSave observed(BankWorldType world, String account, Source source, ImmutableList<BankItem> items, String shipName) {
+        return new BankSave(world, account, null, DATE_FORMATTER.format(ZonedDateTime.now()), items, source, null,
+                shipName == null ? null : Map.of(source, shipName));
+    }
+
+    boolean sameLedger(BankSave other) {
+        return getWorldType() == other.getWorldType() && accountIdentifier.equalsIgnoreCase(other.accountIdentifier);
+    }
+
+    static BankSave combine(BankSave newest, java.util.List<BankSave> locations) {
+        java.util.Map<Integer, Long> counts = new java.util.LinkedHashMap<>();
+        Map<Integer, Map<Source, Long>> breakdown = new HashMap<>();
+        Map<Source, String> names = new EnumMap<>(Source.class);
+        for (BankSave location : locations) {
+            if (newest.sameLedger(location)) {
+                if (location.shipNames != null) names.putAll(location.shipNames);
+                for (BankItem item : location.itemData) {
+                    breakdown.computeIfAbsent(item.getItemId(), k -> new EnumMap<>(Source.class))
+                            .merge(location.getSource(), item.getQuantity(), Long::sum);
+                    counts.merge(item.getItemId(), item.getQuantity(), Long::sum);
+                }
+            }
+        }
+        ImmutableList.Builder<BankItem> items = ImmutableList.builder();
+        counts.forEach((id, qty) -> items.add(new BankItem(id, qty)));
+        return new BankSave(newest.getWorldType(), newest.accountIdentifier, null, newest.dateTimeString, items.build(), Source.BANK, breakdown, names);
     }
 
     private static boolean isItemToClean(int itemId) {
@@ -87,7 +160,7 @@ public class BankSave {
                 existingBank.accountIdentifier,
                 newName,
                 existingBank.dateTimeString,
-                existingBank.itemData);
+                existingBank.itemData, existingBank.getSource(), existingBank.breakdown, existingBank.shipNames);
     }
 
     public static BankSave cleanItemData(BankSave existingBank) {
@@ -102,7 +175,7 @@ public class BankSave {
                 existingBank.accountIdentifier,
                 existingBank.saveName,
                 existingBank.dateTimeString,
-                cleanItemData);
+                cleanItemData, existingBank.getSource(), existingBank.breakdown, existingBank.shipNames);
     }
 
     public static BankSave withNewAccountId(String newAccountId, BankSave existingBank) {
@@ -112,7 +185,7 @@ public class BankSave {
                 newAccountId,
                 existingBank.saveName,
                 existingBank.dateTimeString,
-                existingBank.itemData);
+                existingBank.itemData, existingBank.getSource(), existingBank.breakdown, existingBank.shipNames);
     }
 
     @Override

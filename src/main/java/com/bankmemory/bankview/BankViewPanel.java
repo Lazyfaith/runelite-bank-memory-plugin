@@ -78,7 +78,7 @@ public class BankViewPanel extends JPanel {
 
         errorPanel = new PluginErrorPanel();
         errorPanel.setContent(Constants.BANK_MEMORY,
-                "Log in to a character and open a bank window to populate bank data for that character.");
+                "Log in to a character to populate item data. Open your bank, seed vault, and potion storage to include their contents.");
         displayNoDataMessage();
     }
 
@@ -180,6 +180,14 @@ public class BankViewPanel extends JPanel {
     private static class ItemList extends JList<ItemListEntry> {
         ItemList() {
             super(new FilterableItemListModel());
+            javax.swing.ToolTipManager.sharedInstance().registerComponent(this);
+        }
+
+        @Override
+        public String getToolTipText(java.awt.event.MouseEvent event) {
+            int row = locationToIndex(event.getPoint());
+            return row >= 0 && getCellBounds(row, row).contains(event.getPoint())
+                    ? getModel().getElementAt(row).getTooltip() : null;
         }
 
         @Override

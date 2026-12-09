@@ -36,6 +36,66 @@ public class PluginDataStoreTest {
 
     @Captor ArgumentCaptor<List<BankSave>> bankSaveListCaptor;
 
+    @Test
+    public void updatingOneLocationPreservesOthersAndSnapshots() {
+        PluginDataStore store = createPluginDataStore();
+        ImmutableList<BankItem> items = ImmutableList.of(new BankItem(995, 42));
+        for (BankSave.Source source : List.of(BankSave.Source.BANK, BankSave.Source.EQUIPMENT, BankSave.Source.INVENTORY, BankSave.Source.SEED_VAULT, BankSave.Source.POTIONS)) {
+            store.updateLocations(BankWorldType.DEFAULT, "a", Map.of(source, items));
+        }
+        BankSave ledger = store.getCurrentLedger(BankWorldType.DEFAULT, "a").get();
+        assertThat(ledger.getItemData(), is(ImmutableList.of(new BankItem(995, 210))));
+        assertThat(ledger.locationTooltip(995), is("<html>42 × Bank<br>42 × Inventory<br>42 × Equipped gear<br>42 × Seed vault<br>42 × Potion storage</html>"));
+        store.saveAsSnapshotBank("Before deposit", ledger);
+        store.updateLocations(BankWorldType.DEFAULT, "a", Map.of(BankSave.Source.INVENTORY, ImmutableList.of()));
+        assertThat(store.getCurrentBanksList().size(), is(1));
+        assertThat(store.getCurrentBanksList().get(0).getItemData(), is(ImmutableList.of(new BankItem(995, 168))));
+        assertThat(store.getDataForCurrentBank(BankWorldType.DEFAULT, "a").get().getItemData(), is(items));
+        assertThat(store.getSnapshotBanksList().get(0).getItemData(), is(ledger.getItemData()));
+    }
+
+    @Test
+    public void withdrawingLyrePublishesOnlyOneUpdatedLedger() {
+        PluginDataStore store = createPluginDataStore();
+        var lyre = ImmutableList.of(new BankItem(3690, 1));
+        store.updateLocations(BankWorldType.DEFAULT, "a", Map.of(BankSave.Source.BANK, lyre));
+        org.mockito.Mockito.clearInvocations(listener);
+        store.updateLocations(BankWorldType.DEFAULT, "a", Map.of(
+                BankSave.Source.INVENTORY, lyre, BankSave.Source.BANK, ImmutableList.of()));
+        verify(listener).currentBanksListChanged();
+        assertThat(store.getCurrentLedger(BankWorldType.DEFAULT, "a").get().getItemData(), is(lyre));
+    }
+
+    @Test
+    public void learningShipNameChangesTooltipWithoutChangingItems() {
+        var store = createPluginDataStore();
+        var cargo = BankSave.Source.CARGO_3;
+        var items = ImmutableList.of(new BankItem(995, 8));
+        store.updateLocations(BankWorldType.DEFAULT, "a", Map.of(cargo, items));
+        var before = store.getCurrentLedger(BankWorldType.DEFAULT, "a").get();
+        store.updateLocations(BankWorldType.DEFAULT, "a", Map.of(), Map.of(cargo, "The Blue Gull"));
+        var after = store.getCurrentLedger(BankWorldType.DEFAULT, "a").get();
+        assertThat(after.getItemData(), is(items));
+        assertThat(before.locationTooltip(995), is("<html>8 × Ship 3 cargo</html>"));
+        assertThat(after.locationTooltip(995), is("<html>8 × The Blue Gull cargo</html>"));
+    }
+
+    @Test
+    public void legacyJsonBankSaveWithoutSourceDefaultsToBank() {
+        var itemListType = new com.google.gson.reflect.TypeToken<ImmutableList<BankItem>>() {}.getType();
+        var gson = new com.google.gson.GsonBuilder().registerTypeAdapter(itemListType, new ItemDataParser()).create();
+        BankSave legacy = gson.fromJson(
+                "{\"id\":1,\"worldType\":\"DEFAULT\",\"dateTimeString\":\"12:00:00, 1 Jan 2025\",\"accountIdentifier\":\"a\",\"itemData\":\"995,500\"}",
+                BankSave.class);
+        when(configReaderWriter.readCurrentBanks()).thenReturn(list(legacy));
+        PluginDataStore store = createPluginDataStore();
+        BankSave ledger = store.getCurrentLedger(BankWorldType.DEFAULT, "a").get();
+        assertThat(ledger.getItemData(), is(ImmutableList.of(new BankItem(995, 500))));
+        assertThat(ledger.locationTooltip(995), is("<html>500 × Bank</html>"));
+        store.updateLocations(BankWorldType.DEFAULT, "a", Map.of(BankSave.Source.BANK, ImmutableList.of(new BankItem(995, 700))));
+        assertThat(store.getCurrentLedger(BankWorldType.DEFAULT, "a").get().getItemData(), is(ImmutableList.of(new BankItem(995, 700))));
+    }
+
     @Before
     public void before() {
         Guice.createInjector(BoundFieldModule.of(this)).injectMembers(this);

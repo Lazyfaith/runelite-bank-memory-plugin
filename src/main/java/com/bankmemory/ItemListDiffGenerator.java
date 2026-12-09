@@ -12,13 +12,13 @@ public class ItemListDiffGenerator {
      * appear in the 'before' list, or if they don't appear in that then the order they're in in the 'after' list.
      */
     List<BankItem> findDifferencesBetween(List<BankItem> before, List<BankItem> after) {
-        Map<Integer, Integer> beforeItems = new HashMap<>();
-        Map<Integer, Integer> afterItems = new HashMap<>();
+        Map<Integer, Long> beforeItems = new HashMap<>();
+        Map<Integer, Long> afterItems = new HashMap<>();
         after.forEach(i -> afterItems.put(i.getItemId(), i.getQuantity()));
         List<BankItem> results = new ArrayList<>();
         for (BankItem i : before) {
             beforeItems.put(i.getItemId(), i.getQuantity());
-            int diff = afterItems.getOrDefault(i.getItemId(), 0) - i.getQuantity();
+            long diff = afterItems.getOrDefault(i.getItemId(), 0L) - i.getQuantity();
             if (diff != 0) {
                 results.add(new BankItem(i.getItemId(), diff));
             }
