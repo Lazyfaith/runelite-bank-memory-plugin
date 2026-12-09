@@ -9,7 +9,6 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonSerializationContext;
 import com.google.gson.JsonSerializer;
 import java.lang.reflect.Type;
-import java.util.ArrayList;
 import java.util.List;
 
 class ItemDataParser implements JsonSerializer<ImmutableList<BankItem>>, JsonDeserializer<ImmutableList<BankItem>> {
@@ -41,21 +40,17 @@ class ItemDataParser implements JsonSerializer<ImmutableList<BankItem>>, JsonDes
             return ImmutableList.of();
         }
 
-        List<Integer> numbers = new ArrayList<>();
-        for (String num : saveString.split(",")) {
-            try {
-                numbers.add(Integer.parseInt(num));
-            } catch (NumberFormatException ex) {
-                throw new JsonParseException(PARSE_EXCEPTION_MESSAGE, ex);
-            }
-        }
-
-        if (!(numbers.size() % 2 == 0)) {
+        String[] fields = saveString.split(",");
+        if (fields.length % 2 != 0) {
             throw new JsonParseException(PARSE_EXCEPTION_MESSAGE);
         }
         ImmutableList.Builder<BankItem> items = ImmutableList.builder();
-        for (int i = 0; i < numbers.size(); i += 2) {
-            items.add(new BankItem(numbers.get(i), numbers.get(i + 1)));
+        try {
+            for (int i = 0; i < fields.length; i += 2) {
+                items.add(new BankItem(Integer.parseInt(fields[i]), Long.parseLong(fields[i + 1])));
+            }
+        } catch (NumberFormatException ex) {
+            throw new JsonParseException(PARSE_EXCEPTION_MESSAGE, ex);
         }
         return items.build();
     }

@@ -87,7 +87,7 @@ public class CurrentBankPanelControllerTest {
         String newStyleAccountId = AccountIdentifier.fromAccountHash(1337);
         when(client.getGameState()).thenReturn(GameState.LOGGED_IN);
         when(client.getAccountHash()).thenReturn(1337L);
-        when(dataStore.getDataForCurrentBank(BankWorldType.DEFAULT, newStyleAccountId)).thenReturn(Optional.empty());
+        when(dataStore.getCurrentLedger(BankWorldType.DEFAULT, newStyleAccountId)).thenReturn(Optional.empty());
 
         currentBankPanelController.startUp(panel);
 
@@ -100,7 +100,7 @@ public class CurrentBankPanelControllerTest {
         String newStyleAccountId = AccountIdentifier.fromAccountHash(1337);
         when(client.getGameState()).thenReturn(GameState.LOGGED_IN);
         when(client.getAccountHash()).thenReturn(1337L);
-        when(dataStore.getDataForCurrentBank(BankWorldType.DEFAULT, newStyleAccountId)).thenReturn(Optional.of(
+        when(dataStore.getCurrentLedger(BankWorldType.DEFAULT, newStyleAccountId)).thenReturn(Optional.of(
                 new BankSave(BankWorldType.DEFAULT, newStyleAccountId, "My Bank", "Tuesday",
                         ImmutableList.of(new BankItem(0, 100), new BankItem(2, 666)))));
 
@@ -129,7 +129,7 @@ public class CurrentBankPanelControllerTest {
         verify(dataStore).addListener(dataStoreUpdateListenerArgumentCaptor.capture());
 
         DataStoreUpdateListener listener = dataStoreUpdateListenerArgumentCaptor.getValue();
-        when(dataStore.getDataForCurrentBank(BankWorldType.DEFAULT, newStyleAccountId)).thenReturn(Optional.of(mondaySave));
+        when(dataStore.getCurrentLedger(BankWorldType.DEFAULT, newStyleAccountId)).thenReturn(Optional.of(mondaySave));
         listener.currentBanksListChanged();
 
         waitForEdtQueueToEmpty();
@@ -139,7 +139,7 @@ public class CurrentBankPanelControllerTest {
                 new ItemListEntry("Burnt lobster", 666, burntLobsterIcon, 66600, 6660))),
                 eq(true));
 
-        when(dataStore.getDataForCurrentBank(BankWorldType.DEFAULT, newStyleAccountId)).thenReturn(Optional.of(tuesdaySave));
+        when(dataStore.getCurrentLedger(BankWorldType.DEFAULT, newStyleAccountId)).thenReturn(Optional.of(tuesdaySave));
         listener.currentBanksListChanged();
 
         waitForEdtQueueToEmpty();

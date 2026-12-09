@@ -13,7 +13,7 @@ class ItemListRenderer extends JLabel implements ListCellRenderer<ItemListEntry>
                                                   int index,
                                                   boolean isSelected,
                                                   boolean cellHasFocus) {
-        setText(value.getItemName());
+        setText(value.getQuantity() > Integer.MAX_VALUE ? value.getItemName() + " × " + value.getQuantity() : value.getItemName());
         setIcon(new ImageIcon(value.getImage()));
         return this;
     }

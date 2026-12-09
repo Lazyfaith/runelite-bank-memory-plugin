@@ -75,9 +75,11 @@ public class CurrentBankPanelController {
     private void updateDisplayForCurrentAccount() {
         BankWorldType worldType = BankWorldType.forWorld(client.getWorldType());
         String accountIdentifier = AccountIdentifier.fromAccountHash(client.getAccountHash());
-        Optional<BankSave> existingSave = dataStore.getDataForCurrentBank(worldType, accountIdentifier);
+        Optional<BankSave> existingSave = dataStore.getCurrentLedger(worldType, accountIdentifier);
         if (existingSave.isPresent()) {
-            viewBankSave(existingSave.get());
+            if (existingSave.get() != latestDisplayedData) {
+                viewBankSave(existingSave.get());
+            }
         } else {
             latestDisplayedData = null;
             SwingUtilities.invokeLater(panel::displayNoDataMessage);
@@ -87,8 +89,6 @@ public class CurrentBankPanelController {
     private void viewBankSave(BankSave bankSave) {
         assert client.isClientThread();
 
-        dataStore.currentBankViewed(bankSave.getId());
-
         boolean shouldReset = isBankIdentityDifferentToLastDisplayed(bankSave);
         boolean shouldUpdateItemsDisplay = shouldReset || isItemDataNew(bankSave);
         List<ItemListEntry> items = new ArrayList<>();
@@ -97,10 +97,10 @@ public class CurrentBankPanelController {
             // Doing it on the EDT seems to cause random crashes & NPEs
             for (BankItem i : bankSave.getItemData()) {
                 ItemComposition ic = itemManager.getItemComposition(i.getItemId());
-                AsyncBufferedImage icon = itemManager.getImage(i.getItemId(), i.getQuantity(), i.getQuantity() > 1);
-                long geValue = itemManager.getItemPrice(i.getItemId()) * i.getQuantity();
+                AsyncBufferedImage icon = itemManager.getImage(i.getItemId(), i.spriteQuantity(), i.getQuantity() > 1);
+                long geValue = (long) itemManager.getItemPrice(i.getItemId()) * i.getQuantity();
                 long haValue = (long) ic.getHaPrice() * i.getQuantity();
-                items.add(new ItemListEntry(ic.getName(), i.getQuantity(), icon, geValue, haValue));
+                items.add(new ItemListEntry(bankSave.locationTooltip(i.getItemId()), ic.getName(), i.getQuantity(), icon, geValue, haValue));
             }
         }
         SwingUtilities.invokeLater(() -> {
@@ -125,7 +125,9 @@ public class CurrentBankPanelController {
     }
 
     private boolean isItemDataNew(BankSave newSave) {
-        return latestDisplayedData == null || !latestDisplayedData.getItemData().equals(newSave.getItemData());
+        return latestDisplayedData == null || !java.util.Objects.equals(latestDisplayedData.getShipNames(), newSave.getShipNames())
+                || !java.util.Objects.equals(latestDisplayedData.getBreakdown(), newSave.getBreakdown())
+                || !latestDisplayedData.getItemData().equals(newSave.getItemData());
     }
 
     private class DataStoreListener extends AbstractDataStoreUpdateListener {

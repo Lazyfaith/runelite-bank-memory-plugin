@@ -12,6 +12,16 @@ import net.runelite.client.game.ItemManager;
 public class ClipboardActions {
     private ClipboardActions() {}
 
+    static String toBankMemoryTsv(List<BankItem> items, java.util.function.IntFunction<String> nameForId) {
+        String newline = System.lineSeparator();
+        StringBuilder text = new StringBuilder("Item id\tItem name\tItem quantity").append(newline);
+        for (BankItem item : items) {
+            text.append(item.getItemId()).append('\t').append(nameForId.apply(item.getItemId()))
+                    .append('\t').append(item.getQuantity()).append(newline);
+        }
+        return text.toString();
+    }
+
     public static void copyItemDataAsTsvToClipboardOnClientThread(ClientThread clientThread, ItemManager itemManager, List<BankItem> itemData) {
         Objects.requireNonNull(clientThread);
         Objects.requireNonNull(itemManager);
@@ -19,16 +29,8 @@ public class ClipboardActions {
         assert SwingUtilities.isEventDispatchThread();
 
         clientThread.invokeLater(() -> {
-            StringBuilder sb = new StringBuilder();
-
-            sb.append("Item id\tItem name\tItem quantity").append(System.lineSeparator());
-
-            itemData.forEach(i -> sb
-                    .append(i.getItemId()).append('\t')
-                    .append(itemManager.getItemComposition(i.getItemId()).getName()).append('\t')
-                    .append(i.getQuantity()).append(System.lineSeparator()));
-
-            StringSelection stringSelection = new StringSelection(sb.toString());
+            StringSelection stringSelection = new StringSelection(toBankMemoryTsv(itemData,
+                    id -> itemManager.getItemComposition(id).getName()));
 
             // Bad to pass in the StringSelection as the ClipboardOwner?
             // Idk, maybe! But its implementation of that interface is NOOP and that's good with me

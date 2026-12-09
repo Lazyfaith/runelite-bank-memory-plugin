@@ -39,9 +39,9 @@ public class DiffItemListRenderer extends JLabel implements ListCellRenderer<Ite
         // A roughly worked out gap that seems fine
         private static final int LEFT_PAD = (int) (net.runelite.api.Constants.ITEM_SPRITE_WIDTH * 1.2);
 
-        private final int quantity;
+        private final long quantity;
 
-        public IconWithQuantity(Image image, int quantity) {
+        public IconWithQuantity(Image image, long quantity) {
             super(image);
             this.quantity = quantity;
         }
@@ -54,7 +54,7 @@ public class DiffItemListRenderer extends JLabel implements ListCellRenderer<Ite
             Color numColour;
             if (quantity < 0) {
                 numColour = Color.RED;
-                displayNum = Integer.toString(quantity);
+                displayNum = Long.toString(quantity);
             } else {
                 numColour = Color.GREEN;
                 displayNum = "+" + quantity;

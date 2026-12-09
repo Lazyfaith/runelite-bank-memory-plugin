@@ -85,6 +85,7 @@ public class BankDiffPanelController {
             case CURRENT:
                 return currentBanks.stream()
                         .filter(b -> old.getSave().getAccountIdentifier().equalsIgnoreCase(b.getSave().getAccountIdentifier()))
+                        .filter(b -> old.getSave().getSource() == b.getSave().getSource() && old.getSave().getWorldType() == b.getSave().getWorldType())
                         .findAny().orElse(null);
             case SNAPSHOT:
                 return snapshots.stream()
@@ -117,8 +118,8 @@ public class BankDiffPanelController {
         for (BankItem i : differences) {
             ItemComposition ic = itemManager.getItemComposition(i.getItemId());
             // Quantity num is painted by renderer, but still give quantity so item stacks show nicely
-            AsyncBufferedImage icon = itemManager.getImage(i.getItemId(), i.getQuantity(), false);
-            long geValue = itemManager.getItemPrice(i.getItemId()) * i.getQuantity();
+            AsyncBufferedImage icon = itemManager.getImage(i.getItemId(), i.spriteQuantity(), false);
+            long geValue = (long) itemManager.getItemPrice(i.getItemId()) * i.getQuantity();
             long haValue = (long) ic.getHaPrice() * i.getQuantity();
             items.add(new ItemListEntry(ic.getName(), i.getQuantity(), icon, geValue, haValue));
         }

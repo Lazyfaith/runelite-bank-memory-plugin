@@ -106,10 +106,10 @@ public class SavedBanksPanelController {
 
         for (BankItem i : foundSave.getItemData()) {
             ItemComposition ic = itemManager.getItemComposition(i.getItemId());
-            AsyncBufferedImage icon = itemManager.getImage(i.getItemId(), i.getQuantity(), i.getQuantity() > 1);
-            long geValue = itemManager.getItemPrice(i.getItemId()) * i.getQuantity();
+            AsyncBufferedImage icon = itemManager.getImage(i.getItemId(), i.spriteQuantity(), i.getQuantity() > 1);
+            long geValue = (long) itemManager.getItemPrice(i.getItemId()) * i.getQuantity();
             long haValue = (long) ic.getHaPrice() * i.getQuantity();
-            items.add(new ItemListEntry(ic.getName(), i.getQuantity(), icon, geValue, haValue));
+            items.add(new ItemListEntry(foundSave.locationTooltip(i.getItemId()), ic.getName(), i.getQuantity(), icon, geValue, haValue));
         }
         SwingUtilities.invokeLater(() -> {
             workingToOpenBank.set(false);

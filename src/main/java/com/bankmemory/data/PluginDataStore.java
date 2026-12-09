@@ -2,6 +2,7 @@ package com.bankmemory.data;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Strings;
+import com.google.common.collect.ImmutableList;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +23,7 @@ public class PluginDataStore {
     private final Object dataLock = new Object();
     private final Map<String, String> nameMap = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     private final List<BankSave> currentBankList;
+    private final List<BankSave> ledgers = new ArrayList<>();
     private final List<BankSave> snapshotBanksList;
     private final ConfigReaderWriter configReaderWriter;
     private final List<DataStoreUpdateListener> listeners = new ArrayList<>();
@@ -31,6 +33,7 @@ public class PluginDataStore {
     PluginDataStore(ConfigReaderWriter configReaderWriter) {
         this.configReaderWriter = configReaderWriter;
         currentBankList = this.configReaderWriter.readCurrentBanks();
+        rebuildLedgers();
         snapshotBanksList = this.configReaderWriter.readBankSnapshots();
         nameMap.putAll(this.configReaderWriter.readNameMap());
     }
@@ -94,6 +97,7 @@ public class PluginDataStore {
             }
 
             if (currentBankSavesChanged) {
+                rebuildLedgers();
                 this.configReaderWriter.writeCurrentBanks(this.currentBankList);
             }
             if (snapshotBankSavesChanged) {
@@ -123,19 +127,38 @@ public class PluginDataStore {
     }
 
     public Optional<BankSave> getDataForCurrentBank(BankWorldType worldType, String accountIdentifier) {
+        return getLocation(worldType, accountIdentifier, BankSave.Source.BANK);
+    }
+
+    public Optional<BankSave> getLocation(BankWorldType worldType, String accountIdentifier, BankSave.Source source) {
         if (Strings.isNullOrEmpty(accountIdentifier)) {
             return Optional.empty();
         }
         synchronized (dataLock) {
             return currentBankList.stream()
-                    .filter(s -> s.getWorldType() == worldType && s.getAccountIdentifier().equalsIgnoreCase(accountIdentifier))
+                    .filter(s -> s.getSource() == source && s.getWorldType() == worldType && s.getAccountIdentifier().equalsIgnoreCase(accountIdentifier))
                     .findAny();
+        }
+    }
+
+    private void rebuildLedgers() {
+        ledgers.clear();
+        for (BankSave save : currentBankList) {
+            if (ledgers.stream().noneMatch(save::sameLedger)) {
+                ledgers.add(BankSave.combine(save, currentBankList));
+            }
+        }
+    }
+
+    public Optional<BankSave> getCurrentLedger(BankWorldType world, String account) {
+        synchronized (dataLock) {
+            return ledgers.stream().filter(s -> s.getWorldType() == world && s.getAccountIdentifier().equalsIgnoreCase(account)).findFirst();
         }
     }
 
     public List<BankSave> getCurrentBanksList() {
         synchronized (dataLock) {
-            return new ArrayList<>(currentBankList);
+            return new ArrayList<>(ledgers);
         }
     }
 
@@ -147,54 +170,48 @@ public class PluginDataStore {
 
     public Optional<BankSave> getBankSaveWithId(long id) {
         synchronized (dataLock) {
-            return Stream.concat(currentBankList.stream(), snapshotBanksList.stream())
+            return Stream.concat(ledgers.stream(), snapshotBanksList.stream())
                     .filter(s -> s.getId() == id)
                     .findFirst();
         }
     }
 
-    public void currentBankViewed(long saveId) {
-        List<DataStoreUpdateListener> listenersCopy;
-        boolean changed = false;
-        synchronized (dataLock) {
-            listenersCopy = new ArrayList<>(listeners);
-
-            Optional<BankSave> save = this.currentBankList.stream().filter(s -> s.getId() == saveId).findFirst();
-            if (save.isPresent()) {
-                BankSave foundSave = save.get();
-                this.currentBankList.remove(foundSave);
-                this.currentBankList.add(0, foundSave);
-                configReaderWriter.writeCurrentBanks(currentBankList);
-                changed = true;
-            } else {
-                log.error("Claimed to view current bank with id " + saveId + " which wasn't found in list");
-            }
-        }
-        if (changed) {
-            listenersCopy.forEach(DataStoreUpdateListener::currentBanksListOrderChanged);
-        }
+    public void updateLocations(BankWorldType world, String account, Map<BankSave.Source, ImmutableList<BankItem>> updates) {
+        updateLocations(world, account, updates, Map.of());
     }
 
-    public void saveAsCurrentBank(BankSave newSave) {
+    public void updateLocations(BankWorldType world, String account, Map<BankSave.Source, ImmutableList<BankItem>> updates,
+                                Map<BankSave.Source, String> shipNames) {
         List<DataStoreUpdateListener> listenersCopy;
         synchronized (dataLock) {
+            BankSave newest = null;
+            var sources = java.util.EnumSet.noneOf(BankSave.Source.class);
+            sources.addAll(updates.keySet());
+            sources.addAll(shipNames.keySet());
+            for (var source : sources) {
+                var previous = currentBankList.stream().filter(s -> s.getSource() == source
+                        && s.getWorldType() == world && s.getAccountIdentifier().equalsIgnoreCase(account)).findFirst();
+                var items = updates.get(source);
+                if (items == null && previous.isEmpty()) continue;
+                if (items == null) items = previous.get().getItemData();
+                String oldName = previous.map(BankSave::getShipNames).map(names -> names.get(source)).orElse(null);
+                String name = shipNames.getOrDefault(source, oldName);
+                if (previous.isPresent() && previous.get().getItemData().equals(items) && Objects.equals(oldName, name)) {
+                    continue;
+                }
+                previous.ifPresent(currentBankList::remove);
+                newest = BankSave.observed(world, account, source, items, name);
+                currentBankList.add(0, newest);
+            }
+            if (newest == null) {
+                return;
+            }
+            ledgers.removeIf(newest::sameLedger);
+            ledgers.add(0, BankSave.combine(newest, currentBankList));
+            configReaderWriter.writeCurrentBanks(currentBankList);
             listenersCopy = new ArrayList<>(listeners);
-            saveAsCurrentBankImpl(newSave);
         }
         listenersCopy.forEach(DataStoreUpdateListener::currentBanksListChanged);
-    }
-
-    private void saveAsCurrentBankImpl(BankSave newSave) {
-        // Check if there is a current bank for existing login and remove it
-        currentBankList.stream()
-                .filter(s -> s.getAccountIdentifier().equalsIgnoreCase(newSave.getAccountIdentifier() )
-                        && s.getWorldType() == newSave.getWorldType())
-                .findAny()
-                .ifPresent(currentBankList::remove);
-
-        // Save new current bank at top of list
-        currentBankList.add(0, newSave);
-        configReaderWriter.writeCurrentBanks(currentBankList);
     }
 
     public void saveAsSnapshotBank(String newName, BankSave existingSave) {
@@ -214,7 +231,10 @@ public class PluginDataStore {
         synchronized (dataLock) {
             listenersCopy = new ArrayList<>(listeners);
 
-            if (PluginDataStore.removeBankSaveWithIdFromList(saveId, currentBankList)) {
+            Optional<BankSave> ledger = ledgers.stream().filter(s -> s.getId() == saveId).findFirst();
+            if (ledger.isPresent()) {
+                currentBankList.removeIf(ledger.get()::sameLedger);
+                ledgers.remove(ledger.get());
                 configReaderWriter.writeCurrentBanks(currentBankList);
                 currentBanksChanged = true;
             }
