@@ -15,6 +15,14 @@ A plugin for [RuneLite](https://github.com/runelite/runelite) which remembers th
 **NB**: You must log in to an account and open the bank for the plugin to be able to actually get the data.
 
 
+## Item tooltips
+Hovering an item in your inventory shows how many you have stored:
+
+- **Banked** - your bank plus potion storage. Stored doses count as 4-dose potions, rounded down.
+- **Seed vault** - shown when the vault holds the item.
+
+Open your bank and your seed vault once so the plugin can read them.
+
 ## Version history
 
 - v1.3.1

@@ -7,6 +7,7 @@ import com.bankmemory.data.AccountIdentifier;
 import com.bankmemory.data.BankItem;
 import com.bankmemory.data.BankSave;
 import com.bankmemory.data.BankWorldType;
+import com.bankmemory.data.ExtraStorageStore;
 import com.bankmemory.data.PluginDataStore;
 import net.runelite.api.Client;
 import net.runelite.api.Item;
@@ -21,6 +22,8 @@ import net.runelite.client.ui.overlay.tooltip.Tooltip;
 import net.runelite.client.ui.overlay.tooltip.TooltipManager;
 
 import javax.inject.Inject;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 public class BankMemoryItemOverlay extends Overlay {
@@ -29,9 +32,11 @@ public class BankMemoryItemOverlay extends Overlay {
     private final BankMemoryConfig config;
     private final TooltipManager tooltipManager;
     private final PluginDataStore dataStore;
+    private final ExtraStorageStore extraStorage;
 
     @Inject
-    BankMemoryItemOverlay(Client client, ItemManager itemManager, BankMemoryConfig config, TooltipManager tooltipManager, PluginDataStore dataStore) {
+    BankMemoryItemOverlay(Client client, ItemManager itemManager, BankMemoryConfig config, TooltipManager tooltipManager, PluginDataStore dataStore,
+                          ExtraStorageStore extraStorage) {
         setPosition(OverlayPosition.TOOLTIP);
         setPriority(0f);
         this.client = client;
@@ -39,6 +44,7 @@ public class BankMemoryItemOverlay extends Overlay {
         this.config = config;
         this.tooltipManager = tooltipManager;
         this.dataStore = dataStore;
+        this.extraStorage = extraStorage;
     }
 
     @Override
@@ -69,24 +75,36 @@ public class BankMemoryItemOverlay extends Overlay {
             return null;
         }
 
-        String itemCountTooltipText = null;
-
         BankWorldType worldType = BankWorldType.forWorld(client.getWorldType());
         String accountIdentifier = AccountIdentifier.fromAccountHash(client.getAccountHash());
         Optional<BankSave> existingSave = dataStore.getDataForCurrentBank(worldType, accountIdentifier);
 
         int itemCanonId = itemManager.canonicalize(item.getId());
+        Integer bankQuantity = null;
         if (existingSave.isPresent()) {
             for (BankItem bankItem : existingSave.get().getItemData()) {
                 if (bankItem.getItemId() == itemCanonId) {
-                    itemCountTooltipText = "Banked: " + bankItem.getQuantity();
+                    bankQuantity = bankItem.getQuantity();
                     break;
                 }
             }
         }
 
-        if (itemCountTooltipText != null) {
-            tooltipManager.add(new Tooltip(itemCountTooltipText));
+        List<String> lines = new ArrayList<>();
+
+        // Potion storage is part of the bank, so it counts towards the same line
+        int potionQuantity = extraStorage.getPotionStorageCount(itemCanonId);
+        if (bankQuantity != null || potionQuantity > 0) {
+            lines.add("Banked: " + ((bankQuantity == null ? 0 : bankQuantity) + potionQuantity));
+        }
+
+        int seedVaultQuantity = extraStorage.getSeedVaultCount(itemCanonId);
+        if (seedVaultQuantity > 0) {
+            lines.add("Seed vault: " + seedVaultQuantity);
+        }
+
+        if (!lines.isEmpty()) {
+            tooltipManager.add(new Tooltip(String.join("</br>", lines)));
         }
         return null;
     }

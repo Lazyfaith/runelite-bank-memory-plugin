@@ -9,6 +9,7 @@ import com.google.inject.testing.fieldbinder.BoundFieldModule;
 import javax.swing.SwingUtilities;
 import net.runelite.api.Client;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.overlay.OverlayManager;
@@ -32,6 +33,7 @@ public class BankMemoryPluginTest {
     @Mock @Bind private Client client;
     @Mock @Bind private ClientThread clientThread;
     @Mock @Bind private ItemManager itemManager;
+    @Mock @Bind private ConfigManager configManager;
     @Mock @Bind private PluginDataStore pluginDataStore;
     @Mock @Bind private BankMemoryConfig bankMemoryConfig;
     @Mock @Bind private OverlayManager overlayManager;

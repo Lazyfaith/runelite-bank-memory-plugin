@@ -10,7 +10,7 @@ public interface BankMemoryConfig extends Config {
             position = 1,
             keyName = "itemCountTooltips",
             name = "Show tooltips",
-            description = "Show count of items in bank on item tooltips"
+            description = "Show count of items in bank, potion storage and seed vault on item tooltips"
     )
     default boolean showTooltips() {
         return true;
